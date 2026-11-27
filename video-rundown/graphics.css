@@ -10,6 +10,8 @@ nav,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button,.tab-arrow{flex:none;white-space:nowrap;padding:4px 7px;font-size:12px;border-radius:4px}
 #tabs .tab-dragging{opacity:.45}
+#tabs .update-available::after{content:"";display:inline-block;width:6px;height:6px;margin-inline-start:5px;
+    vertical-align:middle;border-radius:50%;background:#71cbb2}
 .tab-arrow{padding-inline:5px}
 button,.button,input,select,textarea{font:inherit;color:inherit}
 button,.button,select,.controller input:not([type=checkbox]),textarea{background:#242e3e;border:1px solid #46576e;border-radius:5px;padding:6px 8px}
@@ -137,6 +139,9 @@ details summary{cursor:pointer}
 #confirm-action{background:#30554d;border-color:#5f9f91}
 
 #settings{display:grid;gap:8px}
+#update-version,#update-status{margin:7px 0}
+#update-last-check,#update-install-tip{display:block;color:#bfd0e2}
+#update-status[data-error=true]{color:#ffbcbd}
 #about .style-section+.style-section{margin-top:8px}
 #about h3{font-size:13px;margin:0}
 #about p{line-height:1.45;margin:6px 0 9px}

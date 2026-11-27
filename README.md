@@ -18,11 +18,11 @@ OBS shortcut controls, PTZ camera tracking, Broadcast Graphics, and a Video Rund
 
 - **OBS Studio 31 or newer.** Open OBS once to create its settings, then exit it completely before installing the toolkit.
 - **OBS WebSocket.** Use the server that comes with OBS. Video Rundown needs it to create or adopt its scene and control playback on Program.
-- **Python.** The Windows x64 MSI bundles Python and its dependencies. The Windows folder-based setup checks for 64-bit Python 3.10 or newer with Tcl/Tk and can install it. For macOS, install Python 3.10 or newer for your Mac’s architecture before running setup. The folder-based setup downloads the Python packages it needs on the first run.
+- **Python.** The Windows x64 MSI bundles Python and its dependencies. The Windows folder-based setup checks for 64-bit Python 3.10 or newer with Tcl/Tk and can install it. Linux and macOS use Python 3.10 or newer with virtual environment support. On macOS, use a Python build for your Mac’s architecture. The folder-based setup downloads the Python packages it needs on the first run.
 
 ### Windows installer
 
-1. Run `OBS-Control-Toolkit-1.6.1-x64.msi` while OBS is closed. If OBS is still running, setup asks you to exit it.
+1. Run `OBS-Control-Toolkit-1.7.0-x64.msi` while OBS is closed. If OBS is still running, setup asks you to exit it.
 2. Finish the installer. It places the toolkit under `%LOCALAPPDATA%\OBS Control Toolkit\App` and registers its scripts and docks for your Windows user.
 3. Reopen OBS and follow [Set up Video Rundown in OBS](#set-up-video-rundown-in-obs) below.
 
@@ -38,14 +38,17 @@ To build the MSI, activate a Windows x64 Python 3.10+ environment with Tk and in
    | Computer | Setup file |
    | --- | --- |
    | Windows | `Setup-Windows.cmd` |
-   | Mac | `bash ./Setup-Mac.command` in Terminal |
+   | Linux | `bash ./install.sh` in Terminal |
+   | macOS | `bash ./install.sh` in Terminal. You can also run `Setup-Mac.command`. |
 
 3. Follow the prompts. If setup offers to enable OBS WebSocket, choose **Yes** to enable it with password protection. If you use PTZ with AI tracking, enter your camera’s IPv4 address. Press Enter to skip camera setup or keep your current camera settings.
 4. Reopen OBS and follow [Set up Video Rundown in OBS](#set-up-video-rundown-in-obs) below.
 
 Setup adds **OBS Controls**, **Video Rundown**, **Rundown Preview**, **Production Clock**, and **Broadcast Graphics** to the Docks menu. It adds toolkit script registrations to existing scene collections and preserves other scripts and dock entries. An enabled OBS WebSocket keeps its current port, password, and authentication settings. If WebSocket already exists and is disabled, Setup asks before enabling it with password protection. The dock services start when OBS loads the toolkit script and stop when it unloads. You can close Setup after installation.
 
-On macOS, the Lua runtime expects OBS at `/Applications/OBS.app`. Use an OBS build and Python distribution for your Mac’s architecture. Media drives and protected folders must be accessible to OBS and its Python helper. File and folder choices open the system picker directly. Windows uses the modern Explorer dialog and macOS uses its native file and folder dialogs.
+On Linux, use native OBS Studio with **Browser Docks**, **Browser Source**, and **Lua scripting**. The Flatpak build requires separate integration. Setup reads `$XDG_CONFIG_HOME/obs-studio`, or `~/.config/obs-studio` when XDG is unset. Pass `--obs-config /path/to/obs-studio` for a custom profile location. Run the command as the Linux user who opens OBS. On Ubuntu and Debian, install `python3-venv` for virtual environments and `python3-tk` for file and folder dialogs if needed. `fontconfig` provides the system font list and `notify-send` enables desktop notifications when available.
+
+On macOS, the Lua runtime expects OBS at `/Applications/OBS.app`. Use an OBS build and Python distribution for your Mac’s architecture. Media drives and protected folders must be accessible to OBS and its Python helper. Windows uses the Explorer dialog, macOS uses its native dialogs, and Linux uses a Tk file picker.
 
 Mac notification popups use the optional Xcode Command Line Tools. Install those tools and rerun Setup if you want the popups.
 
@@ -102,12 +105,16 @@ The **About** tab in Broadcast Graphics links to the GitHub source and issue tra
 
 The Video Rundown and Broadcast Graphics docks show a small **Buy me a coffee** button from 10 a.m. to noon and from 2 p.m. to 4 p.m. on the OBS computer’s clock. Dismissing it hides it in both docks for that window. The button opens Ko-fi in your default browser.
 
-- **Windows Ctrl + backtick** or **Mac Command + backtick** pauses or resumes shortcuts. The **OBS Controls** dock also has a toggle.
-- **Windows Ctrl + 1** or **Mac Command + 1** toggles PTZ AI tracking when configured. The first press after loading requests On. Subsequent presses use the last camera-confirmed state.
+- **Windows or Linux Ctrl + backtick** or **Mac Command + backtick** pauses or resumes shortcuts. The **OBS Controls** dock also has a toggle.
+- **Windows or Linux Ctrl + 1** or **Mac Command + 1** toggles PTZ AI tracking when configured. The first press after loading requests On. Subsequent presses use the last camera-confirmed state.
 - To change a camera's IP, port, or VISCA commands, open **Tools → Scripts** and select **fomako-tracking.lua**. The default commands are for tested in FoMaKo cameras. Other models may use different commands.
 - The [Video Rundown guide](video-rundown/README.md) explains Cue, Program playback, and backups. The [hotkey guide](outputs/obs-hotkeys.html) shows the original TLMC bindings.
 
 ## Updating or moving the toolkit
+
+Open **Docks → Broadcast Graphics → Settings → Updates** and click **Check for updates**. **Automatically check for updates** is off by default. Turn it on to check for a release once a day while the Toolkit is running. When an update is available, Windows users can open the MSI download in their default browser. Close OBS before running the installer. On Linux and macOS, use **View release** to download the updated Toolkit and run `bash ./install.sh`.
+
+The Toolkit reads the [GitHub latest-release API](https://api.github.com/repos/bitwraith21/obs-controls-toolkit/releases/latest). To publish an update, create a public GitHub Release with a stable tag such as `v1.7.1`, mark it as the latest release, and attach `OBS-Control-Toolkit-1.7.1-x64.msi`. The tag and the version in the MSI filename must match. Users can download releases directly from the [GitHub releases page](https://github.com/bitwraith21/obs-controls-toolkit/releases/latest).
 
 Quit OBS and stop any old Video Rundown launcher before upgrading. To keep an existing library, playlist, history, and reports, preserve or copy the `video-rundown/video-cache` and `video-rundown/backups` folders into the updated toolkit before opening OBS. Run Setup again after updating the toolkit or creating a new scene collection. Before moving the toolkit, run Uninstall from its original folder, then run Setup at the new location. Setup reuses existing dock URLs and updates toolkit script settings only for its own script paths.
 
@@ -115,10 +122,10 @@ Setup stores backups of any changed OBS settings under `toolkit-setup-backups` i
 
 ## Uninstall
 
-Quit OBS completely. From the folder used for Setup, run **Uninstall-Windows.cmd** on Windows or `bash ./Uninstall-Mac.command` in macOS Terminal. From PowerShell or Terminal, preview the changes first if you wish.
+Quit OBS completely. From the folder used for Setup, run **Uninstall-Windows.cmd** on Windows or `bash ./install.sh --uninstall` on Linux and macOS. The `Uninstall-Mac.command` shortcut also works.
 
 - Windows PowerShell — `.\Uninstall-Windows.cmd --dry-run`
-- macOS Terminal — `bash ./Uninstall-Mac.command --dry-run`
+- Linux and macOS Terminal — `bash ./install.sh --uninstall --dry-run`
 
 Uninstall removes the toolkit's script registrations and the docks identified by its installation record or earlier setup backups. It backs up the settings files it edits under `toolkit-setup-backups`. OBS scenes, media sources, profiles, other docks and scripts, and WebSocket settings stay in place. The toolkit folder, playlist, library, and media stay on disk.
 

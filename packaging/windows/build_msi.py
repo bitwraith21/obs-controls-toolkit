@@ -18,6 +18,7 @@ from xml.etree import ElementTree as xml
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+VERSION_FILE = "video-rundown/toolkit-version.txt"
 UPGRADE_CODE = uuid.UUID("939d465f-9689-44c5-a4e7-72ef69bd9c39")
 SCHEMA = "http://wixtoolset.org/schemas/v4/wxs"
 FILES = (
@@ -31,16 +32,18 @@ FILES = (
     "video-rundown/graphics.css", "video-rundown/graphics.js",
     "video-rundown/graphics_overlay.html", "video-rundown/graphics_render.js", "video-rundown/graphics_receiver.js",
     "video-rundown/support.js", "video-rundown/support.css",
+    "video-rundown/toolkit_updates.py", VERSION_FILE,
     "video-rundown/choose_media.ps1", "video-rundown/folder_picker.cs",
     "video-rundown/README.md", "video-rundown/requirements.txt",
 )
 
 
-def copy_payload(payload):
+def copy_payload(payload, version):
     for relative in FILES:
         target = payload / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, target)
+    (payload / VERSION_FILE).write_text(version + "\n", encoding="utf-8")
     shutil.copy2(HERE / "install_profile.py", payload / "install_profile.py")
 
     runtime = payload / ".venv" / "Scripts"
@@ -115,7 +118,7 @@ def main():
     parser.add_argument("--wix", type=Path, required=True, help="path to wix.exe or wix.dll from WiX 6")
     parser.add_argument("--ui-extension", type=Path, required=True, help="path to WixToolset.UI.wixext.dll")
     parser.add_argument("--util-extension", type=Path, required=True, help="path to WixToolset.Util.wixext.dll")
-    parser.add_argument("--version", default="1.6.1")
+    parser.add_argument("--version", default=(ROOT / VERSION_FILE).read_text(encoding="utf-8").strip())
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True, help="directory for temporary build inputs")
     args = parser.parse_args()
@@ -125,7 +128,7 @@ def main():
     stage = Path(tempfile.mkdtemp(prefix="toolkit-msi-", dir=args.work_dir.resolve()))
     payload = stage / "payload"
     payload.mkdir()
-    copy_payload(payload)
+    copy_payload(payload, args.version)
     components = stage / "Payload.wxs"
     write_components(payload, components)
     wix = str(args.wix.resolve())

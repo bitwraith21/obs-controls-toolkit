@@ -1,8 +1,17 @@
 local obs = obslua
 local ffi = require("ffi")
 local windows = ffi.os == "Windows"
-local libobs = windows and ffi.load("obs") or
-    ffi.load("/Applications/OBS.app/Contents/Frameworks/libobs.framework/Versions/A/libobs")
+local linux = ffi.os == "Linux"
+local macos = ffi.os == "OSX"
+local libobs
+if windows then
+    libobs = ffi.load("obs")
+elseif linux then
+    local loaded, library = pcall(ffi.load, "libobs.so.0")
+    libobs = loaded and library or ffi.C
+else
+    libobs = ffi.load("/Applications/OBS.app/Contents/Frameworks/libobs.framework/Versions/A/libobs")
+end
 ffi.cdef[[
 void obs_hotkey_enable_background_press(bool enable);
 bool CGEventSourceKeyState(int state, unsigned short key);
@@ -37,7 +46,7 @@ if windows then
         user.GetWindowThreadProcessId(user.GetForegroundWindow(), pid)
         return pid[0] == own_pid
     end
-else
+elseif macos then
     local cg = ffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
     local objc = ffi.load("/usr/lib/libobjc.A.dylib")
     local app = objc.objc_msgSend(objc.objc_getClass("NSApplication"), objc.sel_registerName("sharedApplication"))
@@ -66,6 +75,10 @@ local function toast(status)
     if windows then
         windows_toast = windows_toast or dofile(runtime("windows-toast.lua"))
         windows_toast(runtime(""), status)
+        return
+    end
+    if linux then
+        os.execute("notify-send 'OBS Controls' " .. quote(status) .. " </dev/null >/dev/null 2>&1 &")
         return
     end
     os.execute(quote(runtime("tracking-toast")) .. " " .. status .. " </dev/null >/dev/null 2>&1 &")
@@ -207,23 +220,31 @@ end
 
 local function check_toggle()
     if debounce > 0 then debounce = debounce - 1 end
-    -- The physical backtick/tilde key is 50 on the Mac ANSI layout.
-    local modifier = windows and (key(59) or key(62)) or
-        (not windows and (key(54) or key(55)))
-    local down = (key(50) or key(10)) and modifier
-    local active = is_active()
-    if down and not was_down and active then
-        toggle()
+    local active
+    if linux then
+        -- Let OBS dispatch the frontend hotkey on either X11 or Wayland.
+        tick = tick + 1
+    else
+        -- The physical backtick/tilde key is 50 on the Mac ANSI layout.
+        local modifier = windows and (key(59) or key(62)) or
+            (macos and (key(54) or key(55)))
+        local down = (key(50) or key(10)) and modifier
+        active = is_active()
+        if down and not was_down and active then
+            toggle()
+        end
+        was_down = down
     end
-    was_down = down
     if dock_server and os.remove(runtime("hotkey-dock.toggle")) then toggle() end
-    check_reminder(active)
-    check_tracking_hint(active)
+    if not linux then
+        check_reminder(active)
+        check_tracking_hint(active)
+    end
     if paused then libobs.obs_hotkey_enable_background_press(false) end
 end
 
 function script_description()
-    return "Press " .. (windows and "Ctrl" or "Command") .. " + backtick (the tilde key) to pause or resume OBS shortcuts."
+    return "Press " .. (macos and "Command" or "Ctrl") .. " + backtick (the tilde key) to pause or resume OBS shortcuts."
 end
 
 function script_properties()
@@ -243,7 +264,7 @@ function script_load(settings)
     end)
     local bindings = obs.obs_data_array_create()
     local binding = obs.obs_data_create()
-    obs.obs_data_set_bool(binding, windows and "control" or "command", true)
+    obs.obs_data_set_bool(binding, macos and "command" or "control", true)
     obs.obs_data_set_string(binding, "key", "OBS_KEY_QUOTELEFT")
     obs.obs_data_array_push_back(bindings, binding)
     obs.obs_hotkey_load(toggle_id, bindings)

@@ -82,6 +82,18 @@
         </section>
     </div>
     <section class="panel" id="settings" aria-label="Settings" hidden>
+        <details class="style-section" open><summary>Updates</summary>
+            <p id="update-version">Loading installed version…</p>
+            <label class="check"><input id="update-automatic" type="checkbox" disabled> Automatically check for updates</label>
+            <div class="settings-actions">
+                <button id="update-check" type="button" class="primary">Check for updates</button>
+                <button id="update-release" type="button">View release</button>
+                <button id="update-download" type="button" hidden>Download Windows installer</button>
+            </div>
+            <p id="update-status" role="status"></p>
+            <small id="update-last-check" hidden></small>
+            <small id="update-install-tip" hidden>Close OBS before running the downloaded installer.</small>
+        </details>
         <details class="style-section" open><summary>Fonts and Colors</summary>
             <form id="global-font">
                 <label class="check" title="Use this font across Broadcast Graphics while keeping each tab’s own selection."><input type="checkbox" id="override"> Global font override</label>

@@ -19,6 +19,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
 HOTKEYS = "obs-hotkey-toggle.lua"
 TRACKING = "fomako-tracking.lua"
 INSTALL_RECORD = "obs-controls-toolkit-install.json"
@@ -34,6 +36,9 @@ DOCKS = {
 def default_config():
     if WINDOWS:
         return Path(os.environ["APPDATA"]) / "obs-studio"
+    if LINUX:
+        xdg = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+        return (xdg if xdg.is_absolute() else Path.home() / ".config") / "obs-studio"
     return Path.home() / "Library/Application Support/obs-studio"
 
 
@@ -407,14 +412,20 @@ def prepare_python():
     if not python.is_file() or subprocess.run(
         [str(python), "-c", "import sys"], capture_output=True,
     ).returncode:
-        subprocess.run([sys.executable, "-m", "venv", str(ROOT / ".venv")], check=True)
+        try:
+            subprocess.run([sys.executable, "-m", "venv", str(ROOT / ".venv")], check=True)
+        except subprocess.CalledProcessError as error:
+            if LINUX:
+                raise ValueError("Python could not create its virtual environment. Install your distribution's "
+                                 "venv package, such as python3-venv on Ubuntu or Debian, and run Setup again.") from error
+            raise
     if subprocess.run([str(python), "-c", imports], capture_output=True).returncode:
         print("Installing Video Rundown components. Internet access is required for this step.", flush=True)
         subprocess.run([
             str(python), "-m", "pip", "install", "--disable-pip-version-check",
             "--only-binary=:all:", "-r", str(ROOT / "video-rundown" / "requirements.txt"),
         ], check=True)
-    if not WINDOWS:
+    if MACOS:
         source = ROOT / "source" / "tracking-toast.swift"
         toast = ROOT / "tracking-runtime" / "tracking-toast"
         if (not toast.exists() or toast.stat().st_mtime < source.stat().st_mtime) and subprocess.run(
@@ -445,6 +456,12 @@ def main():
         if not args.dry_run:
             require_obs_closed()
         config = (args.obs_config or default_config()).expanduser().resolve()
+        if LINUX:
+            flatpak = Path.home() / ".var/app/com.obsproject.Studio"
+            if config.is_relative_to(flatpak.resolve()) or (args.obs_config is None and
+                    not (config / "user.ini").is_file() and (flatpak / "config/obs-studio/user.ini").is_file()):
+                raise ValueError("This installer needs a native OBS Studio profile. If you also have native OBS "
+                                 "installed, select its profile with --obs-config.")
         camera = args.camera_ip and str(args.camera_ip)
         enable_websocket = args.enable_websocket
         changes, count, docks, websocket = plan(config, camera, args.active_only,

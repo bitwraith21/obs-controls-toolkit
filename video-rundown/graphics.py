@@ -437,6 +437,14 @@ def installed_fonts():
                               if isinstance(face.get("family"), str) and face.get("enabled", "yes") == "yes")
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
+    elif sys.platform.startswith("linux"):
+        try:
+            result = subprocess.run(["fc-list", "--format=%{family}\n"], capture_output=True,
+                                    text=True, check=True, timeout=5)
+            values.update(name.strip() for line in result.stdout.splitlines()
+                          for name in line.split(",") if name.strip())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
     return sorted(values, key=str.casefold)
 
 

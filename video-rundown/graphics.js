@@ -84,6 +84,7 @@ const logoField = $("logo-field");
 let kind = "names", library, selected, page = 0, serial = 0, pending = false, allScenes = [], receiver, loadingScenes = false;
 let setupScene, pinnedScene, setupSceneLabel = "Waiting for OBS…";
 let autoplayChanges = 0;
+let updateState, updateAction, updateRead = 0;
 let selectedDefaultSource, defaultSourceDraft, followDefaultSource=false;
 let settings, fontList = ["Arial"], tabFont = "Arial", globalFont = "Arial", logo = "", confirmAction, pendingCsv, mappingSerial = 0;
 let toastTimer, scenePreview, previewSending=false, draft, previewMotion;
@@ -117,6 +118,64 @@ async function api(path, body, type="application/json") {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Graphics service is unavailable.");
     return result;
+}
+
+function showUpdateSettings() {
+    const model=updateState, status=$("update-status");
+    const automatic=$("update-automatic"), download=$("update-download");
+    const checking=updateAction==="check" || model?.checking;
+    $("update-version").textContent=model ? `Installed version ${model.version}` : "Installed version unavailable";
+    automatic.disabled=!model || Boolean(updateAction);
+    automatic.checked=Boolean(model?.automatic);
+    $("update-check").disabled=Boolean(updateAction || checking);
+    $("update-release").disabled=Boolean(updateAction);
+    download.disabled=Boolean(updateAction);
+    download.hidden=!model?.installer;
+    $("update-install-tip").hidden=!model?.installer;
+    let message="Check GitHub for the latest release.";
+    if (checking) message="Checking GitHub…";
+    else if (model?.error) message=model.error;
+    else if (model?.available) {
+        message=`Version ${model.latest} is available.`;
+        if (model.windows && !model.installer) message+=" The release has no Windows x64 installer attached.";
+    } else if (model?.latest) message="The Toolkit is up to date.";
+    if (status.textContent!==message) status.textContent=message;
+    status.dataset.error=Boolean(model?.error && !checking);
+    $("update-last-check").hidden=!model?.last_checked;
+    if (model?.last_checked) {
+        $("update-last-check").textContent=`Last checked ${new Date(model.last_checked*1000).toLocaleString()}`;
+    }
+    const tab=$("tabs").querySelector('[data-kind="settings"]');
+    tab.classList.toggle("update-available",Boolean(model?.available));
+    tab.setAttribute("aria-label",model?.available ? `Settings · ${model.latest} available` : "Settings");
+}
+
+async function loadUpdates() {
+    if (updateAction) return;
+    const ticket=++updateRead;
+    try {
+        const model=await api("/toolkit-updates");
+        if (ticket!==updateRead) return;
+        updateState=model;
+        showUpdateSettings();
+    } catch {
+        if (ticket===updateRead && !updateState) $("update-status").textContent="Update settings are unavailable.";
+    }
+}
+
+async function changeUpdate(action, fields={}) {
+    if (updateAction) return;
+    updateAction=action;
+    updateRead++;
+    showUpdateSettings();
+    try {
+        updateState=await api("/toolkit-updates",JSON.stringify({action,...fields}));
+    } catch (error) {
+        toast("Updates","OBS Control Toolkit",error.message,true);
+    } finally {
+        updateAction=null;
+        showUpdateSettings();
+    }
 }
 
 function send(targetKind,data) { return api(`/graphics-command/${targetKind}`,JSON.stringify(data)); }
@@ -642,6 +701,7 @@ function switchTab(next) {
     fillEntry(null); drawReceivers();
     if (kind==="scheduler") { refreshSchedule(true); return; }
     if (kind==="about") return;
+    if (kind==="settings") loadUpdates();
     loadLibrary().catch(error=>toast("Load",tabs[kind],error.message,true));
 }
 
@@ -940,6 +1000,10 @@ async function savePreset(update) {
 $("entry-presets").onclick=()=>openPresets("entry");
 $("appearance-presets").onclick=()=>openPresets("appearance");
 $("settings-presets").onclick=()=>openPresets("settings");
+$("update-automatic").onchange=event=>changeUpdate("configure",{automatic:event.target.checked});
+$("update-check").onclick=()=>changeUpdate("check");
+$("update-release").onclick=()=>changeUpdate("release");
+$("update-download").onclick=()=>changeUpdate("download");
 for (const button of $("about").querySelectorAll("[data-project-link]")) {
     button.onclick=async()=>{
         button.disabled=true;
@@ -1374,6 +1438,7 @@ for (const [id,action] of Object.entries({setup:"setup",show:"show",hide:"hide",
     };
 }
 switchTab("names"); refreshScenes(); setInterval(()=>{if (!pending) refreshScenes();},3000);
+loadUpdates(); setInterval(loadUpdates,5000);
 setInterval(syncScenePreview,750);
 refreshSchedule(); setInterval(()=>{if (!scheduleBusy) refreshSchedule();},1500);
 window.addEventListener("pagehide",()=>stopScenePreview());

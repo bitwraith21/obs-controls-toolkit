@@ -1,6 +1,8 @@
 local obs = obslua
 local ffi = require("ffi")
 local windows = ffi.os == "Windows"
+local linux = ffi.os == "Linux"
+local macos = ffi.os == "OSX"
 local defaults = {
     camera_ip = "127.0.0.1",
     camera_port = 5678,
@@ -23,6 +25,11 @@ typedef struct {
     unsigned int address;
     unsigned char padding[8];
 } fomako_sockaddr_in;
+typedef struct {
+    unsigned short family, port;
+    unsigned int address;
+    unsigned char padding[8];
+} fomako_linux_addr;
 int socket(int domain, int type, int protocol);
 int connect(int fd, const void *address, unsigned int length);
 int close(int fd);
@@ -32,8 +39,8 @@ unsigned short htons(unsigned short value);
 int inet_pton(int family, const char *src, void *dst);
 ]]
 local net = ffi.C
-local msg_dontwait = 0x80 -- Darwin
-local eagain = 35 -- Darwin
+local msg_dontwait = linux and 0x40 or 0x80
+local eagain = linux and 11 or 35
 local socket_error = ffi.errno
 if windows then
     local winsock = ffi.load("ws2_32")
@@ -100,6 +107,10 @@ local function show_confirmation(label)
     if windows then
         windows_toast = windows_toast or dofile(runtime() .. "windows-toast.lua")
         windows_toast(runtime(), label)
+        return
+    end
+    if linux then
+        os.execute("notify-send 'FoMaKo Tracking' " .. quote(label) .. " </dev/null >/dev/null 2>&1 &")
         return
     end
     local executable = runtime() .. "tracking-toast"
@@ -175,8 +186,8 @@ local function make_payload(command)
 end
 
 local function make_addr(ip, udp_port)
-    local addr = ffi.new(windows and "fomako_win_addr[1]" or "fomako_sockaddr_in[1]")
-    if not windows then addr[0].length = ffi.sizeof(addr[0]) end
+    local addr = ffi.new(windows and "fomako_win_addr[1]" or linux and "fomako_linux_addr[1]" or "fomako_sockaddr_in[1]")
+    if macos then addr[0].length = ffi.sizeof(addr[0]) end
     addr[0].family = 2 -- AF_INET
     addr[0].port = net.htons(udp_port)
     if net.inet_pton(2, ip, ffi.cast("unsigned char *", addr) + 4) ~= 1 then
@@ -211,7 +222,7 @@ local function track(on)
 end
 
 function script_description()
-    return "Camera auto tracking over VISCA UDP. Use Command+1 to toggle. The first press enables tracking after a reload; later presses use the last camera-confirmed state. Enter command bytes without the camera address or trailing FF. See Script Log for camera replies and Settings → Hotkeys for shortcuts."
+    return "Camera auto tracking over VISCA UDP. Use " .. (macos and "Command" or "Ctrl") .. "+1 to toggle. The first press enables tracking after a reload; later presses use the last camera-confirmed state. Enter command bytes without the camera address or trailing FF. See Script Log for camera replies and Settings → Hotkeys for shortcuts."
 end
 
 function script_properties()
@@ -266,7 +277,7 @@ function script_load(settings)
     else
         bindings = obs.obs_data_array_create()
         local binding = obs.obs_data_create()
-        obs.obs_data_set_bool(binding, windows and "control" or "command", true)
+        obs.obs_data_set_bool(binding, macos and "command" or "control", true)
         obs.obs_data_set_string(binding, "key", "OBS_KEY_1")
         obs.obs_data_array_push_back(bindings, binding)
         obs.obs_data_release(binding)

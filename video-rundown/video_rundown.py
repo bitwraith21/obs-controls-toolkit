@@ -30,6 +30,7 @@ from urllib.parse import parse_qs
 
 import obsws_python
 import graphics
+from toolkit_updates import PROJECT_URL, Updates
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("OBS_TOOLKIT_RUNDOWN_DATA") or ROOT).resolve()
@@ -98,6 +99,7 @@ def save_json(path, data):
 
 
 graphics_library = graphics.Library(DATA / "graphics.json", save_json)
+toolkit_updates = Updates(CACHE / "toolkit-updates.json", save_json)
 GRAPHICS_ASSETS = {
     "/graphics.css": ("graphics.css", "text/css"),
     "/graphics.js": ("graphics.js", "text/javascript"),
@@ -105,7 +107,6 @@ GRAPHICS_ASSETS = {
     "/graphics-receiver.js": ("graphics_receiver.js", "text/javascript"),
 }
 SUPPORT_URL = "https://ko-fi.com/bitwraith21"
-PROJECT_URL = "https://github.com/bitwraith21/obs-controls-toolkit"
 PROJECT_LINKS = {"github": PROJECT_URL, "issues": PROJECT_URL + "/issues", "support": SUPPORT_URL}
 
 
@@ -545,13 +546,19 @@ def pick_paths(title, kind, *, multiple=False, initial_folder=None, extensions=N
             command = ["osascript", "-l", "JavaScript", "-e", script, title, kind, str(multiple).lower(),
                        str(initial_folder) if initial_folder else "", json.dumps([ext[1:] for ext in formats])]
             flags = 0
+        elif sys.platform.startswith("linux"):
+            command = [sys.executable, "-B", str(ROOT / "pick_media_linux.py"), "--", title, kind,
+                       str(multiple).lower(), str(initial_folder or ""), *formats]
+            flags = 0
         else:
-            raise ValueError("The native media picker is available on Windows and macOS.")
+            raise ValueError("The media picker is available on Windows, macOS, and Linux.")
         result = subprocess.run(command, capture_output=True, encoding="utf-8",
                                 errors="replace", creationflags=flags, timeout=300)
         if result.returncode:
             if sys.platform == "darwin" and "(-128)" in result.stderr:
                 return []
+            if sys.platform.startswith("linux") and result.stderr.strip():
+                raise ValueError(result.stderr.strip().splitlines()[-1])
             raise ValueError("The native media picker could not open.")
         paths = json.loads(result.stdout)
         if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
@@ -1128,8 +1135,19 @@ def rename_no_replace(old, new):
         if rename(os.fsencode(old), os.fsencode(new), rename_excl):
             error = ctypes.get_errno()
             raise OSError(error, os.strerror(error), str(new))
+    elif sys.platform.startswith("linux"):
+        import ctypes
+        rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+        if rename is None:
+            raise OSError(errno.ENOSYS, "This system lacks an atomic no-replace folder rename.", str(new))
+        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        rename.restype = ctypes.c_int
+        at_fdcwd, rename_noreplace = -100, 1
+        if rename(at_fdcwd, os.fsencode(old), at_fdcwd, os.fsencode(new), rename_noreplace):
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), str(new))
     else:
-        raise ValueError("Folder renaming is available on Windows and macOS.")
+        raise ValueError("Folder renaming is available on Windows, macOS, and Linux.")
 
 
 def renamed_paths(old, new):
@@ -1199,8 +1217,8 @@ def rename_linked_folder(root, parts, name):
         current = find_clip(state["current"])
         if current and media_item(current)["id"] in updates:
             raise ValueError("Stop the clip on Program before renaming its folder.")
-        if os.name != "nt" and sys.platform != "darwin":
-            raise ValueError("Folder renaming is available on Windows and macOS.")
+        if os.name != "nt" and sys.platform != "darwin" and not sys.platform.startswith("linux"):
+            raise ValueError("Folder renaming is available on Windows, macOS, and Linux.")
 
         save_json(FOLDER_RENAME_FILE, dict(old=str(old), new=str(new), identity=folder_identity(old)))
         try:
@@ -1736,6 +1754,9 @@ def obs_settings():
         base = Path(config)
     elif os.name == "nt":
         base = Path(os.environ.get("APPDATA", str(Path.home()))) / "obs-studio"
+    elif sys.platform.startswith("linux"):
+        xdg = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+        base = (xdg if xdg.is_absolute() else Path.home() / ".config") / "obs-studio"
     else:
         base = Path.home() / "Library/Application Support/obs-studio"
     try:
@@ -2472,6 +2493,8 @@ def reveal_graphics_export(path):
                 ole.CoUninitialize()
         elif sys.platform == "darwin":
             return subprocess.run(["/usr/bin/open", "-R", str(path)], capture_output=True, timeout=4).returncode == 0
+        elif sys.platform.startswith("linux"):
+            return subprocess.run(["xdg-open", str(path.parent)], capture_output=True, timeout=4).returncode == 0
         else:
             return False
     except (OSError, subprocess.TimeoutExpired):
@@ -2508,6 +2531,11 @@ class Handler(PreviewHandler):
         elif self.path in ("/support.js", "/support.css"):
             mime = "text/javascript" if self.path.endswith(".js") else "text/css"
             self.reply(200, (ROOT / self.path[1:]).read_text(encoding="utf-8"), mime)
+        elif self.path == "/toolkit-updates":
+            if not hmac.compare_digest(self.headers.get("X-Rundown", ""), TOKEN):
+                self.reply(403, "{}")
+            else:
+                self.reply(200, json.dumps(toolkit_updates.view()))
         elif self.path == "/support-reminder":
             if not hmac.compare_digest(self.headers.get("X-Rundown", ""), TOKEN):
                 self.reply(403, "{}")
@@ -2765,6 +2793,26 @@ class Handler(PreviewHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if self.path.startswith(("/graphics-command/", "/graphics-import/")):
                 self.reply(200, json.dumps(self.change_graphics(length)))
+                return
+            elif self.path == "/toolkit-updates" and 0 < length <= 256:
+                data = json.loads(self.rfile.read(length))
+                action = data.get("action") if isinstance(data, dict) else None
+                try:
+                    if action == "configure":
+                        result = toolkit_updates.configure(data.get("automatic"))
+                    elif action == "check":
+                        result = toolkit_updates.check()
+                    elif action in ("release", "download"):
+                        if not webbrowser.open(toolkit_updates.link(action), new=2):
+                            raise ValueError("Could not open your default browser.")
+                        result = toolkit_updates.view()
+                    else:
+                        raise ValueError("Choose a valid update action.")
+                except OSError as error:
+                    message = "Could not open your default browser." if action in ("release", "download") else (
+                        "Could not save the update settings. Check the Toolkit data folder.")
+                    raise ValueError(message) from error
+                self.reply(200, json.dumps(result))
                 return
             elif self.path == "/support-reminder" and 0 < length <= 128:
                 data = json.loads(self.rfile.read(length))
@@ -3133,6 +3181,7 @@ def main(stop=None):
         threading.Thread(target=scan_library_metadata, daemon=True).start()
         threading.Thread(target=watch_folder_changes, daemon=True).start()
         threading.Thread(target=advance_graphics, args=(stop,), daemon=True).start()
+        threading.Thread(target=toolkit_updates.run, args=(stop,), daemon=True).start()
         print("OBS Video Rundown running at " + ORIGIN, flush=True)
         restore_lan_monitor()
         try:
@@ -3143,6 +3192,7 @@ def main(stop=None):
                 while not stop.is_set():
                     server.handle_request()
         finally:
+            toolkit_updates.wake.set()
             with LAN_LOCK:
                 stop_lan_monitor()
 
