@@ -24,11 +24,13 @@ from collections import Counter, OrderedDict, defaultdict
 import math
 import threading
 import time
+import traceback
 import uuid
 import webbrowser
 from urllib.parse import parse_qs
 
 import obsws_python
+from websocket import WebSocketException
 import graphics
 from toolkit_updates import PROJECT_URL, Updates
 
@@ -2796,20 +2798,20 @@ class Handler(PreviewHandler):
                 return
             elif self.path == "/toolkit-updates" and 0 < length <= 256:
                 data = json.loads(self.rfile.read(length))
-                action = data.get("action") if isinstance(data, dict) else None
+                update_action = data.get("action") if isinstance(data, dict) else None
                 try:
-                    if action == "configure":
+                    if update_action == "configure":
                         result = toolkit_updates.configure(data.get("automatic"))
-                    elif action == "check":
+                    elif update_action == "check":
                         result = toolkit_updates.check()
-                    elif action in ("release", "download"):
-                        if not webbrowser.open(toolkit_updates.link(action), new=2):
+                    elif update_action in ("release", "download"):
+                        if not webbrowser.open(toolkit_updates.link(update_action), new=2):
                             raise ValueError("Could not open your default browser.")
                         result = toolkit_updates.view()
                     else:
                         raise ValueError("Choose a valid update action.")
                 except OSError as error:
-                    message = "Could not open your default browser." if action in ("release", "download") else (
+                    message = "Could not open your default browser." if update_action in ("release", "download") else (
                         "Could not save the update settings. Check the Toolkit data folder.")
                     raise ValueError(message) from error
                 self.reply(200, json.dumps(result))
@@ -2947,8 +2949,18 @@ class Handler(PreviewHandler):
             self.reply(200, "{}")
         except ValueError as exc:
             self.reply(400, json.dumps({"error": str(exc)}))
-        except Exception:
-            self.reply(503, json.dumps({"error": "OBS or local storage is unavailable. Check the connection and available disk space."}))
+        except obsws_python.error.OBSSDKRequestError as exc:
+            self.reply(503, json.dumps({"error": f"OBS rejected {exc.req_name} (code {exc.code}). Check the OBS log."}))
+        except (obsws_python.error.OBSSDKError, WebSocketException, ConnectionError, TimeoutError):
+            self.reply(503, json.dumps({"error": "Could not reach OBS. Check Tools → WebSocket Server Settings and retry."}))
+        except OSError:
+            self.reply(503, json.dumps({"error": "Could not access local storage. Check permissions and available disk space."}))
+        except Exception as exc:
+            # Keep submitted data and credentials out of the diagnostic log.
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            print(f"Toolkit POST failed: {type(exc).__name__} in {frame.name} at {Path(frame.filename).name}:{frame.lineno}",
+                  file=sys.stderr)
+            self.reply(500, json.dumps({"error": "Unexpected Toolkit error. Check toolkit.log before restarting OBS."}))
 
 
 class LANMonitorHandler(PreviewHandler):

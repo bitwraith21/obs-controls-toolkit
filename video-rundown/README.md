@@ -5,8 +5,10 @@ A commercial-style video playlist for OBS Studio. Drop clips into a numbered run
 ## Setup
 
 1. Follow the [toolkit setup](../README.md#set-up-once) with OBS closed.
-2. Open OBS and choose **Video Rundown** or **Rundown Preview** from the **Docks** menu.
+2. Reopen OBS. Under **Tools → WebSocket Server Settings**, check that the server is enabled. Open **Docks → Video Rundown** for playback controls and **Docks → Rundown Preview** to cue clips.
 3. Click **Set up scene** when prompted. This creates a **Video Rundown** scene and fits its **Rundown Player** source to the canvas. If the dock offers **Use existing scene**, confirm only if those are your existing rundown scene and player. Their layout is preserved. Move the scene to **Program** when ready to air a clip.
+
+If version 1.7.0 shows “OBS or local storage is unavailable” while Preview follows your scene changes, [update to 1.7.1](../README.md#updating-or-moving-the-toolkit). Keep the existing scene and player. Before going live, test **Play selected**, **Pause**, **Resume**, and **Stop** in a rehearsal scene.
 
 ## Running a break
 

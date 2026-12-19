@@ -1,16 +1,20 @@
+# OBS Control Toolkit 1.7.1
+
+Run a video playlist, preview the next clip, and control lower thirds, headlines, and crawlers from OBS docks. The Toolkit also includes a production clock, shortcut controls, and optional PTZ camera tracking.
+
+**Upgrading from 1.7.0?** This patch fixes **Set up scene** and playback commands in Video Rundown on Windows, macOS, and Linux. Quit OBS completely and use the same installation method and processor type you used before. You can keep your existing scene and player.
+
+[Downloads and release notes](https://github.com/bitwraith21/obs-controls-toolkit/releases) · [Windows](#windows-installer) · [Mac](#mac-installer-test-builds) · [Linux](#linux-installers-beta) · [Folder setup](#install-from-the-toolkit-folder)
+
 ## Watch on YouTube
 [![Watch the demo](https://img.youtube.com/vi/whriXaQ6ErI/maxresdefault.jpg)](https://www.youtube.com/watch?v=whriXaQ6ErI)
 
 ## Demo
 ![Demo animation](assets/demo-file-1.3.0.gif)
 
-# Support the project
+## Support the project
 [<img src="assets/kofi6.webp" alt="Support this project" width="200">](https://ko-fi.com/bitwraith21)
 
-
-# OBS Control Toolkit
-
-OBS shortcut controls, PTZ camera tracking, Broadcast Graphics, and a Video Rundown with a media library, Cue and On Air previews, playback history, CSV reports, and JSON backups.
 
 ## Set up once
 
@@ -22,7 +26,7 @@ OBS shortcut controls, PTZ camera tracking, Broadcast Graphics, and a Video Rund
 
 ### Windows installer
 
-1. Quit OBS. Choose `OBS-Control-Toolkit-1.7.0-x64.msi` for Intel or AMD PCs, or `OBS-Control-Toolkit-1.7.0-arm64.msi` for Windows on ARM64 (Beta). Check **Settings → System → About → System type** if unsure. Install one architecture only. If switching architectures, back up your data and uninstall the old MSI first.
+1. Quit OBS. Choose `OBS-Control-Toolkit-1.7.1-x64.msi` for Intel or AMD PCs, or `OBS-Control-Toolkit-1.7.1-arm64.msi` for Windows on ARM64 (Beta). Check **Settings → System → About → System type** if unsure. Install one architecture only. If switching architectures, back up your data and uninstall the old MSI first.
 2. Finish the installer. It places the toolkit under `%LOCALAPPDATA%\OBS Control Toolkit\App` and registers its scripts and docks for your Windows user.
 3. Reopen OBS and follow [Set up Video Rundown in OBS](#set-up-video-rundown-in-obs) below.
 
@@ -30,14 +34,14 @@ Use Windows **Settings → Apps → Installed apps** to uninstall while OBS is c
 
 The ARM64 build requires an OBS installation with Lua scripting, Browser Docks and Browser Source. It has not been tested on a physical Windows ARM64 PC. Verify the docks and playback before live use.
 
-To build the x64 MSI, activate a Windows x64 Python 3.10+ environment with Tk and install `video-rundown/requirements.txt`. Obtain WiX 6 and the matching WiX UI and Util extensions, then run `python packaging/windows/build_msi.py --wix <wix.exe> --ui-extension <WixToolset.UI.wixext.dll> --util-extension <WixToolset.Util.wixext.dll> --out <output.msi> --work-dir <scratch-folder>`. For ARM64, use Windows Python 3.12+ and add `--arch arm64`. The builder downloads and verifies the ARM64 runtime and packages listed in `packaging/windows/arm64.json`. Use `--cache <folder>` to reuse the downloads. Increment `--version` for a release that should upgrade an earlier MSI. Use `OBSCONFIG` with `msiexec` when registering a custom OBS profile. The build produces an unsigned MSI.
+To build the x64 MSI, activate a Windows x64 Python 3.10+ environment with Tk and install `video-rundown/requirements.txt`. Obtain WiX 6 and the matching WiX UI and Util extensions, then run `python packaging/windows/build_msi.py --wix <wix.exe> --ui-extension <WixToolset.UI.wixext.dll> --util-extension <WixToolset.Util.wixext.dll> --out <output.msi> --work-dir <scratch-folder>`. For ARM64, use Windows Python 3.12+ and add `--arch arm64`. The builder downloads and verifies the ARM64 runtime and packages listed in `packaging/windows/arm64.json`. Use `--cache <folder>` to reuse the downloads. The MSI version defaults to `video-rundown/toolkit-version.txt`. If you specify `--version`, it must match that file. Use `OBSCONFIG` with `msiexec` when registering a custom OBS profile. The build produces an unsigned MSI.
 
 ### Mac installer (test builds)
 
-Choose `macOS-arm64.zip` for Apple silicon on macOS 14+ or `macOS-x86_64.zip` for Intel on macOS 13+. These builds have no Apple Developer ID signature or notarization. macOS may block them. Test on a spare OBS installation before production use.
+Choose `OBS-Control-Toolkit-1.7.1-macOS-arm64.zip` for Apple silicon on macOS 14+ or `OBS-Control-Toolkit-1.7.1-macOS-x86_64.zip` for Intel on macOS 13+. These builds have no Apple Developer ID signature or notarization. macOS may block them. Test on a spare OBS installation before production use.
 
 1. Install OBS Studio at `/Applications/OBS.app`, open it once and quit completely.
-2. Extract the ZIP and open **OBS Control Toolkit Setup.app**. Choose **Install**. Leave the camera field blank unless you use a FoMaKo camera. The bundled installation works offline.
+2. Extract the ZIP and open **OBS Control Toolkit Setup.app**. Choose **Install** for a new installation or **Install / Update** to upgrade. Leave the camera field blank unless you use a FoMaKo camera. The bundled installation works offline.
 3. Review the changes, confirm, then reopen OBS and choose **Docks → Video Rundown**.
 
 Setup uses `~/Library/Application Support/OBS Control Toolkit/App` for program files and the adjacent `Rundown` folder for data. Run Setup again to update or uninstall. Uninstall keeps the Rundown folder and linked media. If you previously used the folder-based setup, back up its data and run its uninstall command before switching. The Mac app does not migrate folder-based data automatically.
@@ -50,11 +54,11 @@ Use native OBS Studio 31+ with Browser Docks, Browser Source and Lua scripting. 
 
 | Processor | Debian or Ubuntu | AppImage for glibc Linux |
 | --- | --- | --- |
-| Intel or AMD 64-bit (`x86_64`) | `obs-control-toolkit_1.7.0_amd64.deb` | `OBS-Control-Toolkit-1.7.0-x86_64.AppImage` |
-| ARM64 (`aarch64`) | `obs-control-toolkit_1.7.0_arm64.deb` | `OBS-Control-Toolkit-1.7.0-aarch64.AppImage` |
+| Intel or AMD 64-bit (`x86_64`) | `obs-control-toolkit_1.7.1_amd64.deb` | `OBS-Control-Toolkit-1.7.1-x86_64.AppImage` |
+| ARM64 (`aarch64`) | `obs-control-toolkit_1.7.1_arm64.deb` | `OBS-Control-Toolkit-1.7.1-aarch64.AppImage` |
 
-- **Debian or Ubuntu** — From the download folder, run `sudo apt install ./obs-control-toolkit_1.7.0_$(dpkg --print-architecture).deb`. Open **OBS Control Toolkit Setup** from your application menu or run `obs-control-toolkit-setup` as your normal desktop user. Installing the package alone leaves your OBS profile untouched.
-- **AppImage** — Run `chmod +x ./OBS-Control-Toolkit-1.7.0-$(uname -m).AppImage`, then `./OBS-Control-Toolkit-1.7.0-$(uname -m).AppImage`. If FUSE is unavailable, append `--appimage-extract-and-run`. Use a desktop with glibc 2.28+, zlib, the C++ runtime, X11 or XWayland, and `pgrep`.
+- **Debian or Ubuntu** — From the download folder, run `sudo apt install ./obs-control-toolkit_1.7.1_$(dpkg --print-architecture).deb`. Open **OBS Control Toolkit Setup** from your application menu or run `obs-control-toolkit-setup` as your normal desktop user. Installing the package alone leaves your OBS profile untouched.
+- **AppImage** — Run `chmod +x ./OBS-Control-Toolkit-1.7.1-$(uname -m).AppImage`, then `./OBS-Control-Toolkit-1.7.1-$(uname -m).AppImage`. If FUSE is unavailable, append `--appimage-extract-and-run`. Use a desktop with glibc 2.28+, zlib, the C++ runtime, X11 or XWayland, and `pgrep`.
 
 Review and confirm the proposed changes. Reopen OBS and follow [Set up Video Rundown in OBS](#set-up-video-rundown-in-obs). Each OBS user runs Setup separately. Both packages install the Toolkit under `~/.local/share/obs-control-toolkit/App` and use the adjacent `Rundown` folder for data. A custom `XDG_DATA_HOME` overrides `~/.local/share`. The Toolkit continues working after the AppImage closes.
 
@@ -66,7 +70,7 @@ For updates, run Setup from the new package with OBS closed. Before switching fr
 
 ### Install from the toolkit folder
 
-1. Extract the toolkit to a folder you plan to keep, such as Documents.
+1. Extract the Toolkit to a folder you plan to keep, such as Documents. On Linux and macOS, use `OBS-Control-Toolkit-Linux-macOS.zip` from the 1.7.1 release or a checkout of the same version.
 2. With OBS closed, run the setup command for your computer from the toolkit folder.
 
    | Computer | Setup file |
@@ -92,7 +96,9 @@ The packaged Mac app uses system notifications. The folder-based Mac setup can b
 2. Open **Docks → Video Rundown** and click **Set up scene**. Do this once for each scene collection you use. If the dock offers **Use existing scene**, confirm only if the scene and source are your intended rundown pair.
 3. In **File Library**, link a video or folder and add a clip to **Playlist**. Put a scene containing the enabled **Rundown Player** on **Program** and click **Play selected**. The player can be inside an enabled group or nested scene.
 
-If **Set up scene** reports “OBS or local storage is unavailable,” check that **Enable WebSocket server** is on and retry. Cue preview can play files while the WebSocket server is off.
+On **1.7.0**, the message “OBS or local storage is unavailable” can appear even when the dock shows the correct Preview scene. Install **1.7.1** and retry setup before changing your OBS settings. If the player already exists and the setup button is hidden, test **Play selected** with a short clip off air.
+
+If the dock reports that it cannot reach OBS, check **Tools → WebSocket Server Settings → Enable WebSocket server**. For an unexpected Toolkit error, check `tracking-runtime/toolkit.log` before restarting OBS. The Mac installer keeps this file in `~/Library/Application Support/OBS Control Toolkit/App/tracking-runtime/`.
 
 ## Broadcast Graphics
 
@@ -141,7 +147,7 @@ The Video Rundown and Broadcast Graphics docks show a small **Buy me a coffee** 
 
 - **Windows or Linux Ctrl + backtick** or **Mac Command + backtick** pauses or resumes shortcuts. The **OBS Controls** dock also has a toggle.
 - **Windows or Linux Ctrl + 1** or **Mac Command + 1** toggles PTZ AI tracking when configured. The first press after loading requests On. Subsequent presses use the last camera-confirmed state.
-- To change a camera's IP, port, or VISCA commands, open **Tools → Scripts** and select **fomako-tracking.lua**. The default commands are for tested in FoMaKo cameras. Other models may use different commands.
+- To change a camera's IP, port, or VISCA commands, open **Tools → Scripts** and select **fomako-tracking.lua**. The default commands were tested with FoMaKo cameras. Other models may use different commands.
 - The [Video Rundown guide](video-rundown/README.md) explains Cue, Program playback, and backups. The [hotkey guide](outputs/obs-hotkeys.html) shows the original TLMC bindings.
 
 ## Updating or moving the toolkit
@@ -150,7 +156,7 @@ Open **Docks → Broadcast Graphics → Settings → Updates** and click **Check
 
 The Toolkit reads the [GitHub latest-release API](https://api.github.com/repos/bitwraith21/obs-controls-toolkit/releases/latest). To publish an update, create a public GitHub Release with a stable tag such as `v1.7.1`, mark it as the latest release, and attach `OBS-Control-Toolkit-1.7.1-x64.msi` and `OBS-Control-Toolkit-1.7.1-arm64.msi`. The tag and the version in each filename must match. The Windows download button looks for the installed runtime’s architecture. Users can download releases directly from the [GitHub releases page](https://github.com/bitwraith21/obs-controls-toolkit/releases/latest).
 
-Quit OBS and stop any old Video Rundown launcher before upgrading. To keep an existing library, playlist, history, and reports, preserve or copy the `video-rundown/video-cache` and `video-rundown/backups` folders into the updated toolkit before opening OBS. Run Setup again after updating the toolkit or creating a new scene collection. Before moving the toolkit, run Uninstall from its original folder, then run Setup at the new location. Setup reuses existing dock URLs and updates toolkit script settings only for its own script paths.
+For a folder-based upgrade, quit OBS and stop any old Video Rundown launcher. Update the existing folder in place and rerun Setup. Keep `video-rundown/video-cache`, `video-rundown/backups`, and the graphics JSON files in `video-rundown`. Before moving the Toolkit, run Uninstall from its original folder, then run Setup at the new location. Setup reuses existing dock URLs and updates Toolkit script settings only for its own script paths.
 
 Setup stores backups of any changed OBS settings under `toolkit-setup-backups` in the OBS configuration folder. If a dock reports a connection error after startup, wait a moment and refresh it. If the error persists, open `tracking-runtime/toolkit.log` in the toolkit folder and check the OBS script log under **Tools → Scripts**. For a custom OBS configuration folder, pass `--obs-config` with its path to Setup. Use `--active-only` to register scripts only in the last active scene collection. In unattended setup, pass `--enable-websocket` to enable an existing disabled WebSocket configuration with password protection.
 
