@@ -137,7 +137,7 @@ function showUpdateSettings() {
     else if (model?.error) message=model.error;
     else if (model?.available) {
         message=`Version ${model.latest} is available.`;
-        if (model.windows && !model.installer) message+=" The release has no Windows x64 installer attached.";
+        if (model.windows && !model.installer) message+=" The release has no Windows "+(model.installer_arch==="arm64" ? "ARM64" : "x64")+" installer attached.";
     } else if (model?.latest) message="The Toolkit is up to date.";
     if (status.textContent!==message) status.textContent=message;
     status.dataset.error=Boolean(model?.error && !checking);

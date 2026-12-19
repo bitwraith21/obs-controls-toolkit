@@ -32,7 +32,7 @@
                   ExeCommand='-B "[#ProfileInstaller]" rollback-uninstall --product "[ProductCode]"' />
 
     <InstallExecuteSequence>
-      <Custom Action="override Wix4CloseApplications_X64" Before="LaunchConditions" />
+      <Custom Action="override Wix4CloseApplications_$(var.CloseArch)" Before="LaunchConditions" />
       <Custom Action="RollbackUnregisterObsProfile" Before="UnregisterObsProfile" Condition='REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE' />
       <Custom Action="UnregisterObsProfile" Before="RemoveFiles" Condition='REMOVE = "ALL" AND NOT UPGRADINGPRODUCTCODE' />
       <Custom Action="RollbackRegisterObsProfile" After="InstallFiles" Condition='NOT (REMOVE = "ALL")' />
@@ -59,7 +59,7 @@
         </Control>
       </Dialog>
       <InstallUISequence>
-        <Custom Action="Wix4CloseApplications_X64" Before="LaunchConditions" />
+        <Custom Action="Wix4CloseApplications_$(var.CloseArch)" Before="LaunchConditions" />
         <Show Dialog="ToolkitWelcome" Before="ProgressDlg" Condition='NOT Installed AND NOT RESUME' />
       </InstallUISequence>
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" />

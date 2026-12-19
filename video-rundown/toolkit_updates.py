@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import sysconfig
 import threading
 import time
 from urllib.error import HTTPError
@@ -15,6 +16,8 @@ PROJECT_URL = f"https://github.com/{REPOSITORY}"
 RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 VERSION_FILE = Path(__file__).with_name("toolkit-version.txt")
 AUTO_INTERVAL = 24 * 60 * 60
+# Match the installed Python runtime, including when x64 runs under emulation.
+MSI_ARCH = "arm64" if sysconfig.get_platform() == "win-arm64" else "x64"
 
 
 def version_parts(tag):
@@ -25,7 +28,7 @@ def version_parts(tag):
 
 def installer_url(tag):
     version = tag.removeprefix("v")
-    return f"{PROJECT_URL}/releases/download/{tag}/OBS-Control-Toolkit-{version}-x64.msi"
+    return f"{PROJECT_URL}/releases/download/{tag}/OBS-Control-Toolkit-{version}-{MSI_ARCH}.msi"
 
 
 def fetch_latest():
@@ -87,7 +90,9 @@ class Updates:
                 saved_tag = None
             checked = raw.get("checked")
             self.state = dict(automatic=raw.get("automatic") is True, tag=saved_tag,
-                              installer=bool(saved_tag and raw.get("installer") is True),
+                              installer=bool(saved_tag and raw.get("installer") is True
+                                             and raw.get("installer_arch", "x64") == MSI_ARCH),
+                              installer_arch=MSI_ARCH,
                               checked=checked if type(checked) is int and 0 < checked <= 9_999_999_999 else None,
                               error=raw["error"][:240] if isinstance(raw.get("error"), str) else "")
         return self.state
@@ -103,7 +108,8 @@ class Updates:
         available = tag is not None and version_parts(tag) > self.current
         return dict(version=self.version, automatic=state["automatic"], last_checked=state["checked"],
                     checking=self.checking, latest=tag, available=available, error=state["error"],
-                    windows=sys.platform == "win32", installer=bool(available and state["installer"] and sys.platform == "win32"))
+                    windows=sys.platform == "win32", installer_arch=MSI_ARCH,
+                    installer=bool(available and state["installer"] and sys.platform == "win32"))
 
     def view(self):
         with self.lock:

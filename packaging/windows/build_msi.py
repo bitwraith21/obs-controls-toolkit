@@ -1,9 +1,10 @@
-"""Build a per-user Windows x64 MSI using WiX and this interpreter's dependencies."""
+"""Build a per-user Windows x64 or ARM64 MSI with WiX."""
 
 import argparse
 from collections import defaultdict
 import hashlib
 from importlib import metadata
+import json
 from pathlib import Path
 import re
 import shutil
@@ -11,8 +12,11 @@ import site
 import subprocess
 import sys
 import sysconfig
+import tarfile
 import tempfile
+from urllib.request import urlopen
 import uuid
+import zipfile
 from xml.etree import ElementTree as xml
 
 
@@ -38,7 +42,52 @@ FILES = (
 )
 
 
-def copy_payload(payload, version):
+def arm64_runtime(runtime, cache):
+    """Use pinned Windows binaries, even when WiX runs on an x64 build host."""
+    cache.mkdir(parents=True, exist_ok=True)
+    inputs = json.loads((HERE / "arm64.json").read_text(encoding="utf-8"))
+    for record in inputs:
+        path = cache / record["file"]
+        if not path.exists():
+            with urlopen(record["url"], timeout=120) as source, path.open("wb") as target:
+                shutil.copyfileobj(source, target)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+            raise ValueError(f"Checksum mismatch for {path}. Check the download and try again.")
+
+    python, = [cache / r["file"] for r in inputs if r["file"].endswith(".tar.gz")]
+    with tarfile.open(python) as archive:
+        # The upstream vcruntime140_1.dll is AMD64 and unused by these ARM64 binaries.
+        skip = {"site-packages", "__pycache__", "test", "tests", "ensurepip", "idlelib",
+                "turtledemo", "venv", "tix8.4.3", "vcruntime140_1.dll"}
+        members = [m for m in archive if m.isfile() and m.name.startswith("python/")
+                   and not skip.intersection(m.name.split("/"))
+                   and not m.name.endswith((".pyc", ".cat"))]
+        archive.extractall(runtime.parent, members=members, filter="data")
+    (runtime.parent / "python").rename(runtime)
+    site_dir = runtime / "Lib" / "site-packages"
+    for record in inputs:
+        if record["file"].endswith(".whl"):
+            with zipfile.ZipFile(cache / record["file"]) as wheel:
+                if any(".data/" in name for name in wheel.namelist()):
+                    raise ValueError(f"Wheel requires extra installation steps: {record['file']}")
+                wheel.extractall(site_dir)
+    (runtime / "python312._pth").write_text(".\nDLLs\nLib\nLib\\site-packages\n", encoding="ascii")
+    for name in ("python.exe", "pythonw.exe", "python312.dll", "python3.dll", "vcruntime140.dll",
+                 "DLLs/_tkinter.pyd", "tcl/tcl8.6/init.tcl", "Lib/site-packages/av/_core.pyd",
+                 "Lib/site-packages/obsws_python/__init__.py", "Lib/site-packages/send2trash/__init__.py",
+                 "Lib/site-packages/websocket/__init__.py"):
+        if not (runtime / name).is_file():
+            raise ValueError(f"Missing required ARM64 runtime file: {name}")
+    for binary in runtime.rglob("*"):
+        if binary.suffix.lower() in {".dll", ".exe", ".pyd"}:
+            with binary.open("rb") as stream:
+                stream.seek(60)
+                stream.seek(int.from_bytes(stream.read(4), "little"))
+                if stream.read(6) != b"PE\0\0\x64\xaa":
+                    raise ValueError(f"Expected an ARM64 binary: {binary}")
+
+
+def copy_payload(payload, version, arch, cache):
     for relative in FILES:
         target = payload / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -47,6 +96,9 @@ def copy_payload(payload, version):
     shutil.copy2(HERE / "install_profile.py", payload / "install_profile.py")
 
     runtime = payload / ".venv" / "Scripts"
+    if arch == "arm64":
+        arm64_runtime(runtime, cache)
+        return
     runtime.mkdir(parents=True)
     base = Path(sys.base_prefix)
     for file in base.iterdir():
@@ -82,7 +134,7 @@ def identifier(prefix, path):
     return prefix + hashlib.sha256(path.as_posix().lower().encode()).hexdigest()[:27]
 
 
-def write_components(payload, path):
+def write_components(payload, path, arch):
     xml.register_namespace("", SCHEMA)
     root = xml.Element(f"{{{SCHEMA}}}Wix")
     fragment = xml.SubElement(root, "Fragment")
@@ -98,8 +150,9 @@ def write_components(payload, path):
                 directory_elements[parent] = xml.SubElement(directory_elements[parent.parent], "Directory",
                                                             Id=identifier("D", parent), Name=parent.name)
         component_id = identifier("C", directory)
+        key = directory.as_posix().lower()
         component = xml.SubElement(directory_elements[directory], "Component", Id=component_id,
-                                   Guid=str(uuid.uuid5(UPGRADE_CODE, directory.as_posix().lower())))
+                                   Guid=str(uuid.uuid5(UPGRADE_CODE, key if arch == "x64" else arch + ":" + key)))
         xml.SubElement(component, "RegistryValue", Root="HKCU", Key=r"Software\OBS Control Toolkit\Components",
                        Name=component_id, Value="1", Type="integer", KeyPath="yes")
         xml.SubElement(component, "RemoveFolder", Id=identifier("Remove", directory), On="uninstall")
@@ -115,6 +168,8 @@ def write_components(payload, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", choices=("x64", "arm64"), default="x64")
+    parser.add_argument("--cache", type=Path, help="cache for Windows ARM64 runtime downloads")
     parser.add_argument("--wix", type=Path, required=True, help="path to wix.exe or wix.dll from WiX 6")
     parser.add_argument("--ui-extension", type=Path, required=True, help="path to WixToolset.UI.wixext.dll")
     parser.add_argument("--util-extension", type=Path, required=True, help="path to WixToolset.Util.wixext.dll")
@@ -122,22 +177,28 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True, help="directory for temporary build inputs")
     args = parser.parse_args()
-    if sysconfig.get_platform() != "win-amd64" or not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
-        parser.error("Use Windows x64 and specify a three-part MSI version.")
+    if sys.platform != "win32" or not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
+        parser.error("Use Windows and specify a three-part MSI version.")
+    if args.arch == "x64" and sysconfig.get_platform() != "win-amd64":
+        parser.error("The x64 build requires x64 Python.")
+    if args.arch == "arm64" and not hasattr(tarfile, "data_filter"):
+        parser.error("Use Python 3.12 or newer to build the ARM64 installer.")
     args.work_dir.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix="toolkit-msi-", dir=args.work_dir.resolve()))
     payload = stage / "payload"
     payload.mkdir()
-    copy_payload(payload, args.version)
+    copy_payload(payload, args.version, args.arch, args.cache or args.work_dir / "cache")
     components = stage / "Payload.wxs"
-    write_components(payload, components)
+    write_components(payload, components, args.arch)
     wix = str(args.wix.resolve())
     command = ["dotnet", "--roll-forward", "Major", wix] if args.wix.suffix == ".dll" else [wix]
     output = args.out.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([*command, "build", "-arch", "x64", "-ext", str(args.ui_extension.resolve()),
+    product = args.version if args.arch == "x64" else args.arch + ":" + args.version
+    subprocess.run([*command, "build", "-arch", args.arch, "-ext", str(args.ui_extension.resolve()),
                     "-ext", str(args.util_extension.resolve()),
-                    "-d", f"Version={args.version}", "-d", f"ProductCode={uuid.uuid5(UPGRADE_CODE, args.version)}",
+                    "-d", f"Version={args.version}", "-d", f"ProductCode={uuid.uuid5(UPGRADE_CODE, product)}",
+                    "-d", "CloseArch=" + ("A64" if args.arch == "arm64" else "X64"),
                     "-intermediatefolder", str(stage / "obj"), "-pdbtype", "none",
                     str(HERE / "Toolkit.wxs"), str(components), "-out", str(output)], check=True)
     print(output)

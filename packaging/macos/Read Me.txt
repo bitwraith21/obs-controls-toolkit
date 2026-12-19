@@ -1,0 +1,23 @@
+OBS Control Toolkit for Mac • Test build
+
+Use the arm64 ZIP on Apple silicon (macOS 14+) or the x86_64 ZIP on Intel (macOS 13+).
+The setup app has no Apple Developer ID signature or notarization. macOS may block it.
+Test with a spare OBS profile and scene collection before production use.
+
+1. Install OBS Studio 31 or newer at /Applications/OBS.app, open it once and quit completely.
+2. Open OBS Control Toolkit Setup.app. Python and the required packages are included.
+3. Leave the camera address blank unless you use a FoMaKo camera. Enable OBS WebSocket for graphics and playback.
+4. Reopen OBS. Under Docks, open Video Rundown and select Set up scene or Use existing scene.
+
+Keep this setup app to update or uninstall. Close OBS first and run Setup again.
+If you used the folder-based version, uninstall its registrations from that folder first.
+Back up and restore that library separately. The installer does not migrate a folder-based library.
+
+Program files and saved data are separate in ~/Library/Application Support/OBS Control Toolkit/
+The Rundown folder keeps your library, graphics, playlists and backups after uninstall.
+OBS configuration backups are under ~/Library/Application Support/obs-studio/toolkit-setup-backups/
+
+Built with Go, Python from https://github.com/astral-sh/python-build-standalone and packages from PyPI.
+Includes PyAV and its bundled FFmpeg libraries. Package license files are inside App/.venv/lib/python3.12/
+and its site-packages folder. Go's license is inside Setup.app/Contents/Resources.
+Project and source code https://github.com/bitwraith21/obs-controls-toolkit
